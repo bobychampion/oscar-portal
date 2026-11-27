@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, ClipboardList, Key, Webhook, LogOut,
   Users, UserPlus, ShoppingBag, Receipt,
-  BarChart3, BadgeDollarSign, Plus, FlaskConical, UserCircle
+  BarChart3, BadgeDollarSign, Plus, FlaskConical, UserCircle, Package
 } from 'lucide-react'
 import { signOut } from '../../lib/auth'
 import { useAuth } from '../../contexts/AuthContext'
@@ -34,8 +34,11 @@ const NAV: NavItem[] = [
   { to: '/admin/billing',      label: 'Invoices',      icon: Receipt,         roles: ['admin','finance','front_desk'] },
   { to: '/admin/billing/pricing', label: 'Test Pricing', icon: BadgeDollarSign, roles: ['admin'] },
 
-  // Admin only
-  { to: '/admin/test-types',   label: 'Test Types',    icon: FlaskConical,    roles: ['admin'] },
+  // Admin + Lab Scientist
+  { to: '/admin/inventory',    label: 'Inventory',     icon: Package,         roles: ['admin', 'lab_scientist'] },
+
+  // Admin + Lab Scientist
+  { to: '/admin/test-types',   label: 'Test Types',    icon: FlaskConical,    roles: ['admin', 'lab_scientist'] },
   { to: '/admin/users',        label: 'Users',         icon: Users,           roles: ['admin'] },
   { to: '/admin/api-keys',     label: 'API Keys',      icon: Key,             roles: ['admin'] },
   { to: '/admin/webhooks',     label: 'Webhooks',      icon: Webhook,         roles: ['admin'] },

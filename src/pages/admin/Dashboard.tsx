@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Users, ClipboardList, AlertTriangle, TrendingUp, Activity, WifiOff } from 'lucide-react'
+import { Users, ClipboardList, AlertTriangle, TrendingUp, Activity, WifiOff, FlaskConical } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import AdminLayout from '../../components/admin/AdminLayout'
 import Spinner from '../../components/ui/Spinner'
@@ -15,6 +15,17 @@ interface RecentOrder {
   patients: { full_name: string }[] | null
 }
 
+interface TopTest {
+  test_type_id: string
+  name: string
+  count: number
+}
+
+interface LowStockReagent {
+  name: string
+  remainingPct: number
+}
+
 interface DashboardData {
   totalPatients: number
   newPatientsToday: number
@@ -25,6 +36,8 @@ interface DashboardData {
   recentOrders: RecentOrder[]
   staffByRole: Record<string, number>
   webhookFailures: number
+  top5Tests: TopTest[]
+  lowStockReagents: LowStockReagent[]
 }
 
 const STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
@@ -99,10 +112,13 @@ export default function Dashboard() {
         today.setHours(0, 0, 0, 0)
         const todayISO = today.toISOString()
 
+        const monthStart = new Date(today.getFullYear(), today.getMonth(), 1).toISOString()
+
         const [
           patientsTotal, patientsToday, ordersTotal, urgentRes,
           pendingPayment, paid, sampleCollected, processing, complete, cancelled,
           todayPays, recentOrdersRes, staffRes, webhookRes,
+          verifiedResultsRes, testTypesRes, reagentsRes, batchesRes, linksRes,
         ] = await Promise.all([
           supabase.from('patients').select('*', { count: 'exact', head: true }),
           supabase.from('patients').select('*', { count: 'exact', head: true }).gte('created_at', todayISO),
@@ -124,6 +140,14 @@ export default function Dashboard() {
             .limit(8),
           supabase.from('user_profiles').select('role').eq('is_active', true),
           supabase.from('webhook_deliveries').select('*', { count: 'exact', head: true }).eq('status', 'failed'),
+          // Verified results (last 12 months) — used for Top 5 and low-stock inferred usage
+          supabase.from('order_results').select('test_type_id, verified_at').eq('status', 'verified')
+            .gte('verified_at', new Date(new Date().getFullYear() - 1, new Date().getMonth(), 1).toISOString()),
+          supabase.from('test_types').select('id, name').eq('is_active', true),
+          // Low stock reagents
+          supabase.from('reagents').select('id, name, reorder_alert_at').eq('is_active', true),
+          supabase.from('reagent_batches').select('reagent_id, purchased_at, quantity_units, estimated_tests_per_unit, is_exhausted, exhausted_at').eq('is_exhausted', false),
+          supabase.from('reagent_test_links').select('reagent_id, test_type_id'),
         ])
 
         if (recentOrdersRes.error) console.error('orders join error:', recentOrdersRes.error)
@@ -133,6 +157,46 @@ export default function Dashboard() {
         const staffByRole: Record<string, number> = {}
         for (const s of staffRes.data ?? []) {
           staffByRole[s.role] = (staffByRole[s.role] ?? 0) + 1
+        }
+
+        // Top 5 tests this month (filter client-side by monthStart)
+        const countByType: Record<string, number> = {}
+        for (const r of verifiedResultsRes.data ?? []) {
+          if (r.verified_at && r.verified_at >= monthStart) {
+            countByType[r.test_type_id] = (countByType[r.test_type_id] ?? 0) + 1
+          }
+        }
+        const typeNameById = Object.fromEntries((testTypesRes.data ?? []).map(t => [t.id, t.name]))
+        const top5Tests: TopTest[] = Object.entries(countByType)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([test_type_id, count]) => ({ test_type_id, name: typeNameById[test_type_id] ?? 'Unknown', count }))
+
+        // Low-stock reagents: compare active batch usage vs reorder threshold
+        const activeBatches = batchesRes.data ?? []
+        const allLinks = linksRes.data ?? []
+        const allVerifiedForStock = verifiedResultsRes.data ?? []
+
+        const lowStockReagents: LowStockReagent[] = []
+        for (const reagent of reagentsRes.data ?? []) {
+          const batch = activeBatches.find(b => b.reagent_id === reagent.id)
+          if (!batch) continue
+          const linkedIds = allLinks
+            .filter(l => l.reagent_id === reagent.id)
+            .map(l => l.test_type_id)
+          if (linkedIds.length === 0) continue
+          const totalCapacity = batch.quantity_units * batch.estimated_tests_per_unit
+          if (totalCapacity === 0) continue
+          const batchStart = new Date(batch.purchased_at)
+          const usedTests = allVerifiedForStock.filter(r =>
+            linkedIds.includes(r.test_type_id) &&
+            r.verified_at != null &&
+            new Date(r.verified_at) >= batchStart
+          ).length
+          const remainingPct = Math.max(0, Math.round(((totalCapacity - usedTests) / totalCapacity) * 100))
+          if (remainingPct <= reagent.reorder_alert_at) {
+            lowStockReagents.push({ name: reagent.name, remainingPct })
+          }
         }
 
         setData({
@@ -152,6 +216,8 @@ export default function Dashboard() {
           recentOrders: (recentOrdersRes.data ?? []) as unknown as RecentOrder[],
           staffByRole,
           webhookFailures: webhookRes.count ?? 0,
+          top5Tests,
+          lowStockReagents,
         })
       } catch (err) {
         console.error('Dashboard load error:', err)
@@ -244,6 +310,58 @@ export default function Dashboard() {
           ))}
         </div>
         <p className="text-xs text-gray-400 mt-4">Total: {data.totalOrders.toLocaleString()} orders</p>
+      </div>
+
+      {/* Top 5 Tests + Low Stock */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+        {/* Top 5 Tests This Month */}
+        <div className="bg-white/85 border border-black/8 rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-semibold text-gray-900 font-heading">Top Tests This Month</h2>
+            <span className="text-xs text-gray-400">{new Date().toLocaleString('default', { month: 'long' })}</span>
+          </div>
+          {data.top5Tests.length === 0 ? (
+            <p className="text-sm text-gray-400">No verified results this month yet.</p>
+          ) : (
+            <ol className="space-y-2">
+              {data.top5Tests.map((t, i) => (
+                <li key={t.test_type_id} className="flex items-center gap-3">
+                  <span className="w-5 h-5 rounded-full bg-gray-100 text-gray-500 text-xs font-bold flex items-center justify-center flex-shrink-0">
+                    {i + 1}
+                  </span>
+                  <span className="flex-1 text-sm text-gray-800 truncate">{t.name}</span>
+                  <span className="text-xs font-semibold text-gray-900 tabular-nums bg-teal-50 text-teal-700 px-2 py-0.5 rounded-full">
+                    {t.count}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+
+        {/* Low Stock Reagents */}
+        <div className="bg-white/85 border border-black/8 rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-semibold text-gray-900 font-heading">Low Stock</h2>
+            <Link to="/admin/inventory" className="text-xs text-brand-2 hover:underline">Manage</Link>
+          </div>
+          {data.lowStockReagents.length === 0 ? (
+            <div className="flex items-center gap-2 text-sm text-gray-400">
+              <FlaskConical size={16} className="text-gray-300" />
+              <span>All reagents adequately stocked.</span>
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {data.lowStockReagents.map(r => (
+                <li key={r.name} className="flex items-center gap-3">
+                  <AlertTriangle size={14} className="text-red-500 flex-shrink-0" />
+                  <span className="flex-1 text-sm text-gray-800 truncate">{r.name}</span>
+                  <span className="text-xs font-semibold text-red-600 tabular-nums">{r.remainingPct}%</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
 
       {/* Bottom grid: Recent Orders + Staff/Health */}

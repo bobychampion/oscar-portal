@@ -35,6 +35,9 @@ import OrderDetail from './pages/admin/orders/OrderDetail'
 // Test Type Management — admin only
 import TestTypeManagement from './pages/admin/TestTypeManagement'
 
+// Inventory — admin and lab_scientist
+import Inventory from './pages/admin/Inventory'
+
 // Profile — all authenticated staff
 import Profile from './pages/admin/Profile'
 
@@ -89,7 +92,16 @@ export default function App() {
             <Route path="/admin/webhooks" element={<Webhooks />} />
             <Route path="/admin/users" element={<UserManagement />} />
             <Route path="/admin/billing/pricing" element={<TestPricing />} />
+          </Route>
+
+          {/* Admin + Lab Scientist: test type catalog management */}
+          <Route element={<ProtectedRoute allowedRoles={['admin', 'lab_scientist']} />}>
             <Route path="/admin/test-types" element={<TestTypeManagement />} />
+          </Route>
+
+          {/* Admin + Lab Scientist: inventory */}
+          <Route element={<ProtectedRoute allowedRoles={['admin', 'lab_scientist']} />}>
+            <Route path="/admin/inventory" element={<Inventory />} />
           </Route>
 
           {/* Admin + Finance + Front Desk: billing */}
