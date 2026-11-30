@@ -74,8 +74,8 @@ export default function App() {
             <Route path="/admin/orders/:id" element={<OrderDetail />} />
           </Route>
 
-          {/* Admin + Front Desk: create orders & register patients */}
-          <Route element={<ProtectedRoute allowedRoles={['admin','front_desk']} />}>
+          {/* Admin + Front Desk + Lab Scientist: create orders & register patients */}
+          <Route element={<ProtectedRoute allowedRoles={['admin','front_desk','lab_scientist']} />}>
             <Route path="/admin/orders/new" element={<CreateOrder />} />
             <Route path="/admin/patients/new" element={<RegisterPatient />} />
           </Route>
@@ -91,6 +91,10 @@ export default function App() {
             <Route path="/admin/api-keys" element={<ApiKeys />} />
             <Route path="/admin/webhooks" element={<Webhooks />} />
             <Route path="/admin/users" element={<UserManagement />} />
+          </Route>
+
+          {/* Admin + Lab Scientist: test pricing */}
+          <Route element={<ProtectedRoute allowedRoles={['admin','lab_scientist']} />}>
             <Route path="/admin/billing/pricing" element={<TestPricing />} />
           </Route>
 

@@ -22,9 +22,9 @@ const NAV: NavItem[] = [
 
   // Patient & Tests — internal staff
   { to: '/admin/patients',     label: 'Patients',      icon: Users,           roles: ['admin','front_desk','lab_scientist'] },
-  { to: '/admin/patients/new', label: 'Register Patient', icon: UserPlus,     roles: ['admin','front_desk'] },
+  { to: '/admin/patients/new', label: 'Register Patient', icon: UserPlus,     roles: ['admin','front_desk','lab_scientist'] },
   { to: '/admin/orders',       label: 'Tests',         icon: ShoppingBag,     roles: ['admin','finance','front_desk','lab_scientist','doctor'] },
-  { to: '/admin/orders/new',   label: 'New Test',      icon: Plus,            roles: ['admin','front_desk'] },
+  { to: '/admin/orders/new',   label: 'New Test',      icon: Plus,            roles: ['admin','front_desk','lab_scientist'] },
 
   // Lab
   { to: '/admin/applications', label: 'Applications',  icon: ClipboardList,   roles: ['admin','finance','front_desk','lab_scientist'] },
@@ -32,7 +32,7 @@ const NAV: NavItem[] = [
   // Finance / Billing
   { to: '/admin/finance',      label: 'Finance',       icon: BarChart3,       roles: ['admin','finance'] },
   { to: '/admin/billing',      label: 'Invoices',      icon: Receipt,         roles: ['admin','finance','front_desk'] },
-  { to: '/admin/billing/pricing', label: 'Test Pricing', icon: BadgeDollarSign, roles: ['admin'] },
+  { to: '/admin/billing/pricing', label: 'Test Pricing', icon: BadgeDollarSign, roles: ['admin','lab_scientist'] },
 
   // Admin + Lab Scientist
   { to: '/admin/inventory',    label: 'Inventory',     icon: Package,         roles: ['admin', 'lab_scientist'] },
