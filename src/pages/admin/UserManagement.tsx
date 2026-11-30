@@ -569,7 +569,7 @@ function MenuBtn({ icon, label, onClick, danger = false }: {
 
 function Modal({ title, children, onClose }: { title: string; children: React.ReactNode; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
         <h2 className="font-heading font-bold text-gray-900 text-lg mb-4">{title}</h2>
         {children}

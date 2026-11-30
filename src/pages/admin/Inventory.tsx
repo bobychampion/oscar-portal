@@ -120,7 +120,7 @@ function StockBar({ pct, alertAt }: { pct: number; alertAt: number }) {
 
 // ── Blank forms ────────────────────────────────────────────────────────────────
 
-const BLANK_REAGENT = { name: '', description: '', type: 'liquid' as const, unit: 'mL', reorder_alert_at: 20, notes: '' }
+const BLANK_REAGENT: { name: string; description: string; type: Reagent['type']; unit: string; reorder_alert_at: number; notes: string } = { name: '', description: '', type: 'liquid', unit: 'mL', reorder_alert_at: 20, notes: '' }
 const BLANK_BATCH = {
   purchased_at: new Date().toISOString().slice(0, 16),
   quantity_units: 1,
