@@ -48,22 +48,20 @@ Deno.serve(async (req) => {
       })
     }
 
-    // Create auth user and send invite email
-    const { data: newUser, error: createError } = await admin.auth.admin.createUser({
-      email,
-      email_confirm: false,
-      user_metadata: { full_name },
+    // Invite user — creates the auth account and sends the setup email via Supabase Auth
+    const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+      data: { full_name },
     })
 
-    if (createError) {
-      return new Response(JSON.stringify({ error: createError.message }), {
+    if (inviteError) {
+      return new Response(JSON.stringify({ error: inviteError.message }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       })
     }
 
     // Create user_profile row
     const { error: profileError } = await admin.from('user_profiles').insert({
-      id: newUser.user.id,
+      id: inviteData.user.id,
       role,
       full_name,
       phone: phone ?? null,
@@ -71,16 +69,13 @@ Deno.serve(async (req) => {
 
     if (profileError) {
       // Clean up the auth user if profile insert fails
-      await admin.auth.admin.deleteUser(newUser.user.id)
+      await admin.auth.admin.deleteUser(inviteData.user.id)
       return new Response(JSON.stringify({ error: profileError.message }), {
         status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       })
     }
 
-    // Send invite link
-    await admin.auth.admin.generateLink({ type: 'invite', email })
-
-    return new Response(JSON.stringify({ user_id: newUser.user.id, email }), {
+    return new Response(JSON.stringify({ user_id: inviteData.user.id, email }), {
       status: 201, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     })
 
