@@ -46,10 +46,14 @@ export default function TestPricing() {
         }
       }
     }
-    await supabase.from('test_prices').upsert(upserts, { onConflict: 'test_type_id,price_type' })
+    const { error } = await supabase.from('test_prices').upsert(upserts, { onConflict: 'test_type_id,price_type' })
     setSaving(false)
-    setMsg('Prices saved.')
-    setTimeout(() => setMsg(''), 3000)
+    if (error) {
+      setMsg(`Error: ${error.message}`)
+    } else {
+      setMsg('Prices saved.')
+    }
+    setTimeout(() => setMsg(''), 4000)
   }
 
   if (loading) return <AdminLayout><div className="flex justify-center py-16"><Spinner /></div></AdminLayout>
@@ -62,7 +66,7 @@ export default function TestPricing() {
           <p className="text-gray-500 text-sm mt-0.5">Set prices per test type and patient category (₦)</p>
         </div>
         <div className="flex items-center gap-3">
-          {msg && <span className="text-sm text-green-600">{msg}</span>}
+          {msg && <span className={`text-sm ${msg.startsWith('Error') ? 'text-red-600' : 'text-green-600'}`}>{msg}</span>}
           <Button loading={saving} onClick={save}><Save size={16} /> Save All</Button>
         </div>
       </div>
