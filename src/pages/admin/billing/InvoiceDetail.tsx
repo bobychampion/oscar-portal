@@ -35,7 +35,10 @@ export default function InvoiceDetail() {
   async function load() {
     const [{ data: inv }, { data: pays }] = await Promise.all([
       supabase.from('invoices').select('*').eq('id', id!).single(),
-      supabase.from('payments').select('*').eq('invoice_id', id!).order('created_at', { ascending: false }),
+      supabase.from('payments')
+        .select('*, collector:user_profiles!collected_by(full_name)')
+        .eq('invoice_id', id!)
+        .order('created_at', { ascending: false }),
     ])
     setInvoice(inv)
     setPayments(pays ?? [])
@@ -47,12 +50,14 @@ export default function InvoiceDetail() {
   async function recordPayment() {
     if (!form.amount) { setErr('Amount required.'); return }
     setRecording(true)
+    const { data: { user } } = await supabase.auth.getUser()
     await supabase.from('payments').insert({
       invoice_id: id,
       amount: Number(form.amount),
       payment_method: form.method,
       paystack_reference: form.reference || null,
       notes: form.notes || null,
+      collected_by: user?.id || null,
     })
     // Mark pending verification for Finance to confirm
     await supabase.from('invoices').update({ payment_status: 'pending_verification' }).eq('id', id)
@@ -138,13 +143,19 @@ export default function InvoiceDetail() {
             <div className="bg-white/85 border border-black/8 rounded-2xl p-5">
               <h3 className="font-semibold text-gray-900 font-heading mb-3">Payment History</h3>
               {payments.map(p => (
-                <div key={p.id} className="flex justify-between items-center py-2 border-b border-black/5 last:border-0 text-sm">
-                  <div>
+                <div key={p.id} className="flex justify-between items-start py-2.5 border-b border-black/5 last:border-0 text-sm gap-3">
+                  <div className="min-w-0">
                     <span className="font-medium capitalize">{p.payment_method.replace('_', ' ')}</span>
                     {p.paystack_reference && <span className="text-xs text-gray-400 ml-2">{p.paystack_reference}</span>}
-                    <p className="text-xs text-gray-400">{new Date(p.payment_date).toLocaleDateString('en-GB')}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      {new Date(p.payment_date).toLocaleDateString('en-GB')}{' '}
+                      {new Date(p.payment_date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                    {p.collector?.full_name && (
+                      <p className="text-xs text-gray-400">Recorded by: {p.collector.full_name}</p>
+                    )}
                   </div>
-                  <span className="font-semibold">₦{Number(p.amount).toLocaleString()}</span>
+                  <span className="font-semibold flex-shrink-0">₦{Number(p.amount).toLocaleString()}</span>
                 </div>
               ))}
             </div>

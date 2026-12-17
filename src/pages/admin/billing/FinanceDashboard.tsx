@@ -76,7 +76,7 @@ export default function FinanceDashboard() {
         supabase.from('invoices').select('total').eq('payment_status', 'unpaid'),
         supabase.from('invoices').select('id').eq('payment_status', 'pending_verification'),
         supabase.from('payments')
-          .select('id,amount,payment_method,payment_date,invoice_id,invoices(patient_name,invoice_number)')
+          .select('id,amount,payment_method,payment_date,invoice_id,invoices(patient_name,invoice_number),collector:user_profiles!collected_by(full_name)')
           .order('payment_date', { ascending: false })
           .limit(20),
         supabase.from('payments')
@@ -290,6 +290,7 @@ export default function FinanceDashboard() {
         <div className="px-5 py-4 border-b border-black/8">
           <h3 className="font-semibold text-gray-900 font-heading">Recent Payments</h3>
         </div>
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-black/8 bg-gray-50/60">
@@ -297,12 +298,13 @@ export default function FinanceDashboard() {
               <th className="text-left px-5 py-3 font-semibold text-gray-600">Patient</th>
               <th className="text-left px-5 py-3 font-semibold text-gray-600">Method</th>
               <th className="text-left px-5 py-3 font-semibold text-gray-600">Amount</th>
-              <th className="text-left px-5 py-3 font-semibold text-gray-600">Date</th>
+              <th className="text-left px-5 py-3 font-semibold text-gray-600">Date & Time</th>
+              <th className="text-left px-5 py-3 font-semibold text-gray-600">Collected By</th>
             </tr>
           </thead>
           <tbody>
             {payments.length === 0 ? (
-              <tr><td colSpan={5} className="text-center py-12 text-gray-400">No payments yet</td></tr>
+              <tr><td colSpan={6} className="text-center py-12 text-gray-400">No payments yet</td></tr>
             ) : payments.map(p => (
               <tr key={p.id} className="border-b border-black/5">
                 <td className="px-5 py-3 font-mono text-xs text-brand-2">{(p.invoices as any)?.invoice_number}</td>
@@ -313,11 +315,16 @@ export default function FinanceDashboard() {
                   </span>
                 </td>
                 <td className="px-5 py-3 font-semibold">₦{Number(p.amount).toLocaleString()}</td>
-                <td className="px-5 py-3 text-gray-400 text-xs">{new Date(p.payment_date).toLocaleDateString('en-GB')}</td>
+                <td className="px-5 py-3 text-gray-400 text-xs whitespace-nowrap">
+                  {new Date(p.payment_date).toLocaleDateString('en-GB')}{' '}
+                  {new Date(p.payment_date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                </td>
+                <td className="px-5 py-3 text-gray-500 text-xs">{(p.collector as any)?.full_name ?? '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       </div>
     </AdminLayout>
   )
