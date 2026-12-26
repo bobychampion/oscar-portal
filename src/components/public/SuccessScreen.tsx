@@ -34,7 +34,7 @@ export default function SuccessScreen({ trackingNumber }: { trackingNumber: stri
       </div>
 
       <p className="text-gray-500 text-sm mb-6">
-        When your results are ready, visit <strong>My Results</strong> and enter this number along with your date of birth to view them.
+        When your results are ready, visit <strong>My Results</strong> and enter this number along with your phone number to view them.
       </p>
 
       <Link to="/results">

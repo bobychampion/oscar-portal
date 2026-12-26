@@ -9,7 +9,7 @@ export default function Results() {
           <p className="text-xs font-bold uppercase tracking-widest text-brand mb-2">Diagnostic Results</p>
           <h1 className="text-3xl font-bold text-gray-900 font-heading mb-3">My Results</h1>
           <p className="text-gray-500">
-            Enter your tracking number and date of birth to view your diagnostic report.
+            Enter your tracking number and phone number to view your diagnostic report.
           </p>
         </div>
 

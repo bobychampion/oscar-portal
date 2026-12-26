@@ -14,8 +14,10 @@ import SuccessScreen from './SuccessScreen'
 
 const STEPS = ['Personal Info', 'Address', 'Next of Kin', 'Tests', 'Financing', 'Review']
 
-const BLOOD_OPTIONS = ['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(v => ({ value: v, label: v }))
-const GENOTYPE_OPTIONS = ['AA','AS','SS','AC','SC'].map(v => ({ value: v, label: v }))
+// Optional answers: the blank choice stays selectable so a patient can clear a mistake.
+const BLANK_OPTION = { value: '', label: 'Select…' }
+const BLOOD_OPTIONS = [BLANK_OPTION, ...['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(v => ({ value: v, label: v }))]
+const GENOTYPE_OPTIONS = [BLANK_OPTION, ...['AA','AS','SS','AC','SC'].map(v => ({ value: v, label: v }))]
 
 interface TestType { id: string; name: string; category: string; description?: string; walk_in_price?: number | null }
 interface PickupLocation { id: string; name: string; city: string; state: string }
@@ -30,7 +32,16 @@ export default function ApplicationForm() {
 
   const { register, handleSubmit, watch, setValue, trigger, formState: { errors } } = useForm<ApplicationFormData>({
     resolver: zodResolver(applicationSchema),
-    defaultValues: { wants_dnpl: false, test_type_ids: [], gender: undefined },
+    // Dropdowns must default to '' — with undefined, the browser skips the disabled
+    // placeholder and silently picks the first real option.
+    defaultValues: {
+      wants_dnpl: false,
+      test_type_ids: [],
+      gender: '' as ApplicationFormData['gender'],
+      blood_group: '',
+      genotype: '',
+      pickup_location_id: '',
+    },
   })
 
   const watchedTestIds = watch('test_type_ids') ?? []
@@ -115,8 +126,8 @@ export default function ApplicationForm() {
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Select label="Blood Group" placeholder="Select…" options={BLOOD_OPTIONS} {...register('blood_group')} />
-                <Select label="Genotype" placeholder="Select…" options={GENOTYPE_OPTIONS} {...register('genotype')} />
+                <Select label="Blood Group" options={BLOOD_OPTIONS} {...register('blood_group')} />
+                <Select label="Genotype" options={GENOTYPE_OPTIONS} {...register('genotype')} />
               </div>
             </div>
           )}
