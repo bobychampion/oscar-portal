@@ -1,0 +1,6 @@
+# Partner endpoints authenticate with Oscar API keys, not Supabase JWTs.
+[functions.v1-bookings]
+verify_jwt = false
+
+[functions.v1-results]
+verify_jwt = false

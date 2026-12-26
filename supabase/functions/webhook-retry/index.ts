@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
         headers: {
           'Content-Type': 'application/json',
           'X-Oscar-Signature': `sha256=${signature}`,
-          'X-Oscar-Event': 'result.complete',
+          'X-Oscar-Event': (d.payload as any)?.event ?? 'result.complete',
           'X-Delivery-Id': d.id,
         },
         body: payloadStr,

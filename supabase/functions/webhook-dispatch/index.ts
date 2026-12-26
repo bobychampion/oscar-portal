@@ -19,56 +19,43 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json()
-    // Supabase DB webhook sends { type, table, record, old_record }
-    const record = body.record
-    if (!record || record.status !== 'complete') {
+    // Supabase DB webhook on `applications` sends { type, table, record, old_record }.
+    // The body is only a hint: everything sent out is re-read from the database.
+    if (!body.record?.id || body.old_record?.status === body.record.status) {
       return new Response('ok', { headers: corsHeaders })
     }
-
-    const applicationId = record.id
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     )
 
-    // Fetch full result payload
     const { data: app } = await supabase
       .from('applications')
-      .select(`
-        tracking_number, full_name, date_of_birth, gender, updated_at,
-        pickup_locations(name, city),
-        test_results(result_value, unit, reference_range, interpretation, notes, updated_at, test_types(name))
-      `)
-      .eq('id', applicationId)
+      .select('id, tracking_number, external_reference, api_key_id, status, updated_at')
+      .eq('id', body.record.id)
       .single()
 
-    if (!app) return new Response('ok', { headers: corsHeaders })
+    // Only partner bookings are announced, and only to the partner that made them.
+    if (!app?.api_key_id) return new Response('ok', { headers: corsHeaders })
+    const applicationId = app.id
 
-    const location = app.pickup_locations as any
+    // No patient details or results here — the partner fetches those with its key.
     const payload = {
-      event: 'result.complete',
+      event: 'booking.updated',
       tracking_number: app.tracking_number,
-      patient: { full_name: app.full_name, date_of_birth: app.date_of_birth, gender: app.gender },
-      pickup_location: location ? `${location.name}, ${location.city}` : null,
-      completed_at: app.updated_at,
-      results: (app.test_results as any[]).map(r => ({
-        test_name: r.test_types?.name,
-        result_value: r.result_value,
-        unit: r.unit,
-        reference_range: r.reference_range,
-        interpretation: r.interpretation,
-        notes: r.notes,
-      })),
+      external_reference: app.external_reference,
+      status: app.status,
+      occurred_at: app.updated_at,
     }
 
     const payloadStr = JSON.stringify(payload)
 
-    // Fetch all active endpoints
     const { data: endpoints } = await supabase
       .from('webhook_endpoints')
       .select('id, url, secret')
       .eq('is_active', true)
+      .eq('api_key_id', app.api_key_id)
 
     if (!endpoints?.length) return new Response('ok', { headers: corsHeaders })
 
@@ -76,11 +63,12 @@ Deno.serve(async (req) => {
       // Insert delivery row
       const { data: delivery } = await supabase
         .from('webhook_deliveries')
-        .insert({ webhook_endpoint_id: ep.id, application_id: applicationId, payload, status: 'pending', attempt_count: 0 })
+        .insert({ webhook_endpoint_id: ep.id, application_id: applicationId, payload, status: 'pending', attempt_count: 0,
+          dedupe_key: `${ep.id}:${app.id}:${app.status}:${app.updated_at}` })
         .select('id')
         .single()
 
-      if (!delivery) return
+      if (!delivery) return // already announced (dedupe_key)
 
       const signature = await hmacSign(payloadStr, ep.secret)
 
@@ -90,7 +78,7 @@ Deno.serve(async (req) => {
           headers: {
             'Content-Type': 'application/json',
             'X-Oscar-Signature': `sha256=${signature}`,
-            'X-Oscar-Event': 'result.complete',
+            'X-Oscar-Event': payload.event,
             'X-Delivery-Id': delivery.id,
           },
           body: payloadStr,

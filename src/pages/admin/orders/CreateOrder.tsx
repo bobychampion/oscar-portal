@@ -24,7 +24,7 @@ const PRIORITY_OPTIONS = [
 export default function CreateOrder() {
   const navigate = useNavigate()
   const location = useLocation()
-  const preselected = location.state as { patient_id?: string; patient_name?: string; preSelectedTestIds?: string[] } | null
+  const preselected = location.state as { application_id?: string; patient_id?: string; patient_name?: string; preSelectedTestIds?: string[] } | null
 
   const hasPatient = !!preselected?.patient_id
   const hasTests = (preselected?.preSelectedTestIds?.length ?? 0) > 0
@@ -100,6 +100,7 @@ export default function CreateOrder() {
 
     const { data: order, error: orderErr } = await supabase.from('orders').insert({
       patient_id: selectedPatient.id,
+      application_id: preselected?.application_id ?? null,
       order_type: orderType,
       priority,
       notes: notes || null,
@@ -107,7 +108,13 @@ export default function CreateOrder() {
       created_by: user?.id,
     }).select('id,order_number').single()
 
-    if (orderErr) { setError(orderErr.message); setSaving(false); return }
+    if (orderErr) {
+      setError(orderErr.code === '23505' && preselected?.application_id
+        ? 'A test order already exists for this application. Open it from the Tests page.'
+        : orderErr.message)
+      setSaving(false)
+      return
+    }
 
     await supabase.from('order_tests').insert(selectedTests.map(tid => ({ order_id: order.id, test_type_id: tid })))
 

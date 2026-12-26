@@ -3,6 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import AdminLayout from '../../components/admin/AdminLayout'
 import Button from '../../components/ui/Button'
 import Input from '../../components/ui/Input'
+import Select from '../../components/ui/Select'
 import Modal from '../../components/ui/Modal'
 import Badge from '../../components/ui/Badge'
 import Spinner from '../../components/ui/Spinner'
@@ -30,32 +31,46 @@ export default function Webhooks() {
   const [deliveries, setDeliveries] = useState<Delivery[]>([])
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
-  const [form, setForm] = useState({ name: '', url: '' })
+  const [form, setForm] = useState({ name: '', url: '', api_key_id: '' })
+  const [keys, setKeys] = useState<{ id: string; name: string }[]>([])
+  const [newSecret, setNewSecret] = useState('')
+  const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
 
   async function load() {
     setLoading(true)
-    const [ep, del] = await Promise.all([
+    const [ep, del, key] = await Promise.all([
       supabase.from('webhook_endpoints').select('id, name, url, is_active, created_at').order('created_at', { ascending: false }),
       supabase.from('webhook_deliveries').select('id, status, attempt_count, http_status_code, created_at, application_id').order('created_at', { ascending: false }).limit(20),
+      supabase.from('api_keys').select('id, name').eq('is_active', true).order('name'),
     ])
     setEndpoints(ep.data ?? [])
     setDeliveries(del.data ?? [])
+    setKeys(key.data ?? [])
     setLoading(false)
   }
 
   useEffect(() => { load() }, [])
 
   async function addEndpoint() {
-    if (!form.name.trim() || !form.url.trim()) return
+    if (!form.name.trim() || !form.url.trim() || !form.api_key_id) return
+    setFormError('')
     setSaving(true)
     const secret = Array.from(crypto.getRandomValues(new Uint8Array(24)))
       .map(b => b.toString(16).padStart(2, '0')).join('')
-    await supabase.from('webhook_endpoints').insert({ name: form.name.trim(), url: form.url.trim(), secret })
+    const { error } = await supabase.from('webhook_endpoints')
+      .insert({ name: form.name.trim(), url: form.url.trim(), api_key_id: form.api_key_id, secret })
     setSaving(false)
-    setModalOpen(false)
-    setForm({ name: '', url: '' })
+    if (error) { setFormError(error.message); return }
+    setNewSecret(secret)
+    setForm({ name: '', url: '', api_key_id: '' })
     load()
+  }
+
+  function closeModal() {
+    setModalOpen(false)
+    setNewSecret('')
+    setFormError('')
   }
 
   async function removeEndpoint(id: string) {
@@ -145,15 +160,26 @@ export default function Webhooks() {
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Add Webhook Endpoint">
-        <div className="space-y-4">
-          <Input label="Name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. MedBridge Partner" />
-          <Input label="URL" type="url" value={form.url} onChange={e => setForm(f => ({ ...f, url: e.target.value }))} placeholder="https://partner.com/webhooks/oscar" />
-          <p className="text-xs text-gray-400">A signing secret will be auto-generated for HMAC verification.</p>
-          <Button loading={saving} onClick={addEndpoint} className="w-full" disabled={!form.name.trim() || !form.url.trim()}>
-            Add Endpoint
-          </Button>
-        </div>
+      <Modal open={modalOpen} onClose={closeModal} title="Add Webhook Endpoint">
+        {newSecret ? (
+          <div className="space-y-4">
+            <p className="text-sm text-gray-600">Copy this signing secret now and give it to the partner securely. It won't be shown again.</p>
+            <p className="font-mono text-xs break-all bg-gray-50 border border-black/8 rounded-xl px-4 py-3 select-all">{newSecret}</p>
+            <Button onClick={closeModal} className="w-full">Done</Button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <Input label="Name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. MedBridge Partner" />
+            <Input label="URL" type="url" value={form.url} onChange={e => setForm(f => ({ ...f, url: e.target.value }))} placeholder="https://partner.com/webhooks/oscar" />
+            <Select label="Partner API key" value={form.api_key_id} onChange={e => setForm(f => ({ ...f, api_key_id: e.target.value }))}
+              options={[{ value: '', label: 'Select a key…' }, ...keys.map(k => ({ value: k.id, label: k.name }))]} />
+            <p className="text-xs text-gray-400">The endpoint is only told about bookings made with this key. A signing secret is generated and shown once.</p>
+            {formError && <p className="text-sm text-red-500">{formError}</p>}
+            <Button loading={saving} onClick={addEndpoint} className="w-full" disabled={!form.name.trim() || !form.url.trim() || !form.api_key_id}>
+              Add Endpoint
+            </Button>
+          </div>
+        )}
       </Modal>
     </AdminLayout>
   )

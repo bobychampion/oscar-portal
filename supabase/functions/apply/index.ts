@@ -52,12 +52,15 @@ Deno.serve(async (req) => {
         const junctions = test_type_ids.map((id: string) => ({ application_id: data.id, test_type_id: id }))
         await supabase.from('application_tests').insert(junctions)
 
-        // Auto-create or find a patient record and link it to the application
-        const { data: existingPatient } = await supabase
+        // Auto-create or find a patient record and link it to the application.
+        // Families share phone numbers, so name and date of birth must match too.
+        const { data: candidates } = await supabase
           .from('patients')
-          .select('id')
+          .select('id, full_name')
           .eq('phone', phone)
-          .maybeSingle()
+          .eq('date_of_birth', date_of_birth)
+        const nameKey = (n: string) => n.trim().replace(/\s+/g, ' ').toLowerCase()
+        const existingPatient = candidates?.find(p => nameKey(p.full_name) === nameKey(full_name))
 
         let patientId = existingPatient?.id ?? null
         if (!patientId) {

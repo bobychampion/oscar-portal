@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { loadOrderResults } from '../_shared/partner.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -53,7 +54,12 @@ Deno.serve(async (req) => {
     }
 
     const location = app.pickup_locations as any
-    const results = (app.test_results as any[]).map(r => ({
+    // Current flow: results live on the order staff created from this application.
+    const { data: orders, error: orderError } = await supabase
+      .from('orders').select('id').eq('application_id', app.id).eq('status', 'complete').limit(1)
+    if (orderError) throw orderError
+
+    const results = orders?.length ? await loadOrderResults(supabase, orders[0].id) : (app.test_results as any[]).map(r => ({
       test_name: r.test_types?.name ?? 'Unknown',
       category: r.test_types?.category ?? 'Other',
       specimen_type: r.test_types?.specimen_type ?? null,

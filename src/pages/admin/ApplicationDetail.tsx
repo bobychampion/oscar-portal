@@ -58,6 +58,7 @@ export default function ApplicationDetail() {
               variant="outline"
               onClick={() => navigate('/admin/orders/new', {
                 state: {
+                  application_id: app.id,
                   patient_id: app.patient_id,
                   patient_name: app.full_name,
                   preSelectedTestIds: requestedTests.map((t: any) => t.id),

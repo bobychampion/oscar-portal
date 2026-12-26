@@ -12,7 +12,7 @@ The API uses two authentication models depending on the endpoint:
 
 ### 1. API Key (for partner integrations)
 
-Used for the **Results API** (`GET /v1-results`). Generate a key from the Oscar admin portal under **Settings → API Keys**.
+Used for `/v1-bookings` and `/v1-results`. Generate a key from the Oscar admin portal under **Settings → API Keys**.
 
 Include the key in the `Authorization` header:
 
@@ -22,7 +22,7 @@ Authorization: Bearer osc_your_api_key_here
 
 ### 2. No Auth (public endpoints)
 
-`/apply`, `/test-types`, `/pickup-locations`, `/results-lookup`, and `/order-results-lookup` are publicly accessible — no key required.
+`/apply`, `/test-types`, `/pickup-locations`, `/results-lookup`, and `/order-results-lookup` need no Oscar API key, but the Supabase gateway still expects the project's public anon key as the bearer token.
 
 ---
 
@@ -137,7 +137,7 @@ Submits a new patient diagnostic test application. Creates a patient record and 
 
 ### POST /results-lookup
 
-Look up diagnostic results by tracking number and date of birth. This is the patient-facing lookup — no API key required.
+Look up diagnostic results by tracking number and phone number. This is the patient-facing lookup — no API key required.
 
 **Auth:** None
 
@@ -145,7 +145,7 @@ Look up diagnostic results by tracking number and date of birth. This is the pat
 ```json
 {
   "tracking_number": "OSC-2026-4821",
-  "date_of_birth": "1992-04-15"
+  "phone": "08012345678"
 }
 ```
 
@@ -189,14 +189,14 @@ The `status` field can be `pending`, `processing`, `complete`, or `cancelled`.
 
 | Status | Meaning |
 |--------|---------|
-| `400` | `tracking_number` or `date_of_birth` missing |
-| `404` | No record found for the given tracking number and date of birth |
+| `400` | `tracking_number` or `phone` missing |
+| `404` | No record found for the given tracking number and phone number |
 
 ---
 
 ### POST /order-results-lookup
 
-Look up results by order number (for walk-in / lab-registered orders, as opposed to online applications). Verified by the patient's date of birth.
+Look up results by order number (for walk-in / lab-registered orders, as opposed to online applications). Verified by the patient's phone number.
 
 **Auth:** None
 
@@ -204,7 +204,7 @@ Look up results by order number (for walk-in / lab-registered orders, as opposed
 ```json
 {
   "order_number": "OSC-ORD-2026-0012",
-  "date_of_birth": "1992-04-15"
+  "phone": "08012345678"
 }
 ```
 
@@ -245,92 +245,66 @@ Look up results by order number (for walk-in / lab-registered orders, as opposed
 
 | Status | Meaning |
 |--------|---------|
-| `400` | `order_number` or `date_of_birth` missing |
+| `400` | `order_number` or `phone` missing |
 | `404` | No matching record found |
 
 ---
 
-### GET /v1-results/:tracking_number
+### Partner bookings: `/v1-bookings`
 
-Fetch a completed result set by tracking number. This is the **partner/integration API** — requires an API key.
+**Auth:** API Key (`Authorization: Bearer <key>`), server-to-server only. A key can only see bookings it created.
 
-**Auth:** API Key (`Authorization: Bearer <key>`)
+| Request | Purpose |
+|---|---|
+| `GET /v1-bookings/catalog` | Active tests with walk-in prices (NGN) and collection points |
+| `POST /v1-bookings` | Create a booking |
+| `GET /v1-bookings?reference=<external_reference>` | Find a booking by your own reference |
+| `GET /v1-bookings/<tracking_number>` | Booking status |
+| `GET /v1-bookings/<tracking_number>?include=results` | Status plus results once complete |
 
-**URL parameter:** `tracking_number` — e.g. `OSC-2026-4821`
+`POST` takes `external_reference`, `full_name`, `email`, `phone`, `date_of_birth` (`YYYY-MM-DD`), `gender`, `city`, `state`, `pickup_location_id`, `test_type_ids` and optionally `address`. It is idempotent: repeating an `external_reference` returns the original booking (`201`) and never creates a second one.
 
-**Example**
-```
-GET /v1-results/OSC-2026-4821
-Authorization: Bearer osc_your_api_key_here
-```
-
-**Response `200`**
+**Booking response**
 ```json
 {
-  "tracking_number": "OSC-2026-4821",
-  "patient": {
-    "full_name": "Adaeze Okonkwo",
-    "date_of_birth": "1992-04-15",
-    "gender": "female"
-  },
-  "pickup_location": "HealthPlus Pharmacy Lekki, Lagos",
-  "completed_at": "2026-05-02T14:00:00Z",
-  "results": [
-    {
-      "test_name": "Full Blood Count",
-      "result_value": "13.5",
-      "unit": "g/dL",
-      "reference_range": "12.0 – 16.0",
-      "interpretation": "normal",
-      "notes": null,
-      "reported_at": "2026-05-02T14:00:00Z"
-    }
-  ]
+  "tracking_number": "OSC-2026-9F3A1C2B7D",
+  "external_reference": "665f0c...",
+  "status": "processing",
+  "order_status": "paid",
+  "patient_name": "Adaeze Okonkwo",
+  "pickup_location": { "name": "...", "address": "...", "city": "Lagos", "state": "Lagos" },
+  "tests": [{ "id": "uuid", "name": "Full Blood Count" }],
+  "invoice": { "total": 5000, "payment_status": "paid" },
+  "created_at": "...",
+  "updated_at": "..."
 }
 ```
 
-**Error responses**
+`order_status` and `invoice` are `null` until staff create the test order. With `include=results`, a complete booking also has `completed_at` and `results[]` (`test_name`, `category_name`, `specimen_type`, `result_mode`, `result_data`, `file_url` valid for one hour, `has_file`, `status`, `reported_at`).
 
-| Status | Meaning |
-|--------|---------|
-| `400` | Tracking number missing or invalid format |
-| `401` | Missing or invalid API key |
-| `404` | Result not found, or results not yet complete |
+Errors: `400` invalid input (`error` is readable), `401` bad key, `404` not found.
 
-> Only applications with `status: complete` are returned. If the application exists but results aren't ready yet, you get a `404` with `{ "error": "Results not yet available", "status": "processing" }`.
+### GET /v1-results/:tracking_number
+
+Returns the same body as `GET /v1-bookings/<tracking_number>?include=results`, or `404` until results are complete. Limited to the calling key's own bookings.
 
 ---
 
 ## Webhooks
 
-Oscar Labs can push result notifications to your server the moment results are marked complete. You register your endpoint from the admin portal under **Settings → Webhooks**.
+Register an endpoint under **Settings → Webhooks** and choose the partner API key it belongs to. The signing secret is shown once.
 
-### Event: `result.complete`
+### Event: `booking.updated`
 
-Triggered when an application's status is set to `complete`.
+Sent when the status of a booking made with that key changes. It carries no patient details or results; fetch those from `/v1-bookings`.
 
-**Payload**
 ```json
 {
-  "event": "result.complete",
-  "tracking_number": "OSC-2026-4821",
-  "patient": {
-    "full_name": "Adaeze Okonkwo",
-    "date_of_birth": "1992-04-15",
-    "gender": "female"
-  },
-  "pickup_location": "HealthPlus Pharmacy Lekki, Lagos",
-  "completed_at": "2026-05-02T14:00:00Z",
-  "results": [
-    {
-      "test_name": "Full Blood Count",
-      "result_value": "13.5",
-      "unit": "g/dL",
-      "reference_range": "12.0 – 16.0",
-      "interpretation": "normal",
-      "notes": null
-    }
-  ]
+  "event": "booking.updated",
+  "tracking_number": "OSC-2026-9F3A1C2B7D",
+  "external_reference": "665f0c...",
+  "status": "complete",
+  "occurred_at": "2026-05-02T14:00:00Z"
 }
 ```
 
@@ -384,7 +358,7 @@ def verify_signature(raw_body: bytes, secret: str, signature_header: str) -> boo
 |--------|-------|
 | `Content-Type` | `application/json` |
 | `X-Oscar-Signature` | `sha256=<hmac_hex>` |
-| `X-Oscar-Event` | `result.complete` |
+| `X-Oscar-Event` | `booking.updated` |
 | `X-Delivery-Id` | UUID of this delivery attempt |
 
 ### Retry policy
@@ -446,8 +420,8 @@ curl -X POST https://hjibnxmhxlqbshitalrs.supabase.co/functions/v1/apply \
     "test_type_ids": ["<uuid>"]
   }'
 
-# 4. Fetch results via partner API
-curl https://hjibnxmhxlqbshitalrs.supabase.co/functions/v1/v1-results/OSC-2026-4821 \
+# 4. Fetch a partner booking with results
+curl "https://hjibnxmhxlqbshitalrs.supabase.co/functions/v1/v1-bookings/OSC-2026-9F3A1C2B7D?include=results" \
   -H "Authorization: Bearer osc_your_api_key_here"
 ```
 

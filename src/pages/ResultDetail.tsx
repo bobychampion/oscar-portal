@@ -5,10 +5,8 @@ import ReportForm from '../components/results/ReportForm'
 import Button from '../components/ui/Button'
 import { type DynamicResult } from '../lib/reportForms'
 
-// The legacy public Applications flow (test_results table, free-text category)
-// is out of scope for the dynamic test engine. This maps its flat shape onto
-// the same ReportForm contract the Orders flow uses, purely for rendering —
-// no schema or edge-function change.
+// Applications fulfilled through an order already return the ReportForm shape.
+// Older ones (test_results table, free-text category) are mapped onto it here.
 const LEGACY_CATEGORY_COLOR: Record<string, string> = {
   Biochemistry: '#1a2e4a', Endocrinology: '#1a2e4a', Haematology: '#1a2e4a',
   Reproductive: '#7b1d1d', Serology: '#7b1d1d', Parasitology: '#7b1d1d',
@@ -16,7 +14,7 @@ const LEGACY_CATEGORY_COLOR: Record<string, string> = {
 }
 
 function adaptLegacyResults(results: any[]): DynamicResult[] {
-  return results.map(r => ({
+  return results.map(r => r.result_mode ? r : ({
     test_name: r.test_name,
     category_name: r.category ?? 'Other',
     specimen_type: r.specimen_type ?? null,
